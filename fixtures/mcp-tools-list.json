@@ -1,0 +1,79 @@
+{
+  "tools": [
+    {
+      "name": "search_inventory",
+      "description": "Search warehouse inventory records with optional filters.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "filters": {
+            "type": "object",
+            "minProperties": 1,
+            "properties": {
+              "warehouse": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": ["query"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "matched_skus": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": ["matched_skus"]
+      }
+    },
+    {
+      "name": "sync_org_tree",
+      "description": "Synchronize a bounded recursive organization hierarchy.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "root": {
+            "$ref": "#/$defs/OrgNode"
+          }
+        },
+        "required": ["root"],
+        "$defs": {
+          "OrgNode": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "employee_id": {
+                "type": "string"
+              },
+              "reports": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/OrgNode"
+                }
+              }
+            },
+            "required": ["employee_id", "reports"]
+          }
+        }
+      }
+    }
+  ]
+}

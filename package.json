@@ -1,0 +1,74 @@
+{
+  "name": "model-abi-diff",
+  "version": "0.1.0",
+  "description": "Offline static compatibility linter for JSON Schemas, MCP tool manifests, and LLM request configs across OpenAI, Anthropic, and Google Gemini APIs.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Sina Estavi",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SinaEstavi/model-abi-diff.git"
+  },
+  "homepage": "https://github.com/SinaEstavi/model-abi-diff#readme",
+  "bugs": {
+    "url": "https://github.com/SinaEstavi/model-abi-diff/issues"
+  },
+  "keywords": [
+    "json-schema",
+    "llm",
+    "structured-outputs",
+    "mcp",
+    "openai",
+    "anthropic",
+    "gemini",
+    "sarif",
+    "linter",
+    "abi"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "bin": {
+    "model-abi-diff": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./parse-object": {
+      "types": "./dist/parse-object.d.ts",
+      "import": "./dist/parse-object.js"
+    },
+    "./rules": {
+      "types": "./dist/rules/index.d.ts",
+      "import": "./dist/rules/index.js"
+    },
+    "./reporters": {
+      "types": "./dist/reporters.d.ts",
+      "import": "./dist/reporters.js"
+    }
+  },
+  "files": [
+    "dist",
+    "fixtures",
+    "docs",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc && node --input-type=module -e \"import { chmodSync } from 'node:fs'; chmodSync('dist/cli.js', 0o755);\"",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "check-rules": "npm run build && node dist/cli.js check-rules --max-age-days 60",
+    "demo": "npm run build && node dist/cli.js demo",
+    "prepublishOnly": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

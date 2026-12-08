@@ -1,0 +1,51 @@
+{
+  "provider": "multi-provider-migration",
+  "model": "gemini-2.5-flash",
+  "thinking": {
+    "type": "enabled",
+    "budget_tokens": 4096
+  },
+  "tool_choice": {
+    "type": "any"
+  },
+  "response_mime_type": "application/json",
+  "tools": [
+    {
+      "name": "lookup_account",
+      "description": "Retrieve customer account status.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "minLength": 4
+          }
+        },
+        "required": ["account_id"]
+      }
+    }
+  ],
+  "output_config": {
+    "format": {
+      "type": "json_schema",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": ["approve", "review", "decline"]
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 10
+          },
+          "reviewer_note": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["decision", "rationale"]
+      }
+    }
+  }
+}

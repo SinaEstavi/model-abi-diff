@@ -1,0 +1,152 @@
+name: 'model-abi-diff'
+description: 'Offline static compatibility linter for JSON Schemas, MCP tool manifests, and LLM request configs across OpenAI, Anthropic, and Google Gemini APIs.'
+author: 'Sina Estavi'
+
+inputs:
+  paths:
+    description: 'Files or directories to scan (newline-separated or space-separated; quote paths containing spaces).'
+    required: false
+    default: '.'
+  from:
+    description: 'Optional source provider hint (openai, anthropic, gemini).'
+    required: false
+    default: ''
+  to:
+    description: 'Comma-separated target providers, "all", or API surface IDs.'
+    required: false
+    default: 'openai,anthropic,gemini'
+  format:
+    description: 'Output format printed to logs: table | markdown | json | sarif.'
+    required: false
+    default: 'table'
+  sarif-file:
+    description: 'Optional path to write a SARIF 2.1.0 report (e.g. model-abi-diff.sarif).'
+    required: false
+    default: ''
+  upload-sarif:
+    description: 'Upload generated SARIF file to GitHub Code Scanning (requires security-events: write).'
+    required: false
+    default: 'false'
+  fail-on-silent-strip:
+    description: 'Fail with exit code 1 when SILENT_STRIP diagnostics are found.'
+    required: false
+    default: 'false'
+  assume-strict:
+    description: 'Enforce strict-only tool rules even when tools/MCP manifests omit "strict": true.'
+    required: false
+    default: 'false'
+  node-version:
+    description: 'Node.js version (>=22.13).'
+    required: false
+    default: '22'
+
+outputs:
+  exit-code:
+    description: 'Exit code returned by model-abi-diff scan.'
+    value: ${{ steps.scan.outputs.exit-code }}
+  sarif-file:
+    description: 'Path to the generated SARIF 2.1.0 report, if requested.'
+    value: ${{ inputs.sarif-file }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Build model-abi-diff action runner
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        if [ ! -f dist/cli.js ]; then
+          npm ci --ignore-scripts
+          npm run build
+        fi
+
+    - name: Run model-abi-diff scan
+      id: scan
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_FROM: ${{ inputs.from }}
+        INPUT_TO: ${{ inputs.to }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_FAIL_ON_SILENT_STRIP: ${{ inputs.fail-on-silent-strip }}
+        INPUT_ASSUME_STRICT: ${{ inputs.assume-strict }}
+      run: |
+        node --input-type=module -e '
+          import { spawnSync } from "node:child_process";
+          import fs from "node:fs";
+          import path from "node:path";
+
+          function parsePaths(raw) {
+            if (/[\r\n]/.test(raw)) {
+              return raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+            }
+            const out = [];
+            const re = /"([^"]*)"|\x27([^\x27]*)\x27|(\S+)/g;
+            let match;
+            while ((match = re.exec(raw)) !== null) {
+              out.push(match[1] ?? match[2] ?? match[3]);
+            }
+            return out;
+          }
+
+          const actionPath = process.env.ACTION_PATH ?? ".";
+          const cliPath = path.join(actionPath, "dist", "cli.js");
+          const scanPaths = parsePaths(process.env.INPUT_PATHS ?? ".");
+          const commonArgs = ["--to", process.env.INPUT_TO || "openai,anthropic,gemini"];
+          if (process.env.INPUT_FROM) {
+            commonArgs.push("--from", process.env.INPUT_FROM);
+          }
+          if (process.env.INPUT_FAIL_ON_SILENT_STRIP === "true") {
+            commonArgs.push("--fail-on-silent-strip");
+          }
+          if (process.env.INPUT_ASSUME_STRICT === "true") {
+            commonArgs.push("--assume-strict");
+          }
+
+          const format = process.env.INPUT_FORMAT || "table";
+          const mainRun = spawnSync(
+            process.execPath,
+            [cliPath, "scan", ...commonArgs, "--format", format, "--", ...scanPaths],
+            { stdio: "inherit" },
+          );
+          let scanExit = mainRun.status ?? 2;
+
+          let sarifGenerated = false;
+          const sarifFile = process.env.INPUT_SARIF_FILE || "";
+          if (sarifFile && scanExit !== 2) {
+            const sarifRun = spawnSync(
+              process.execPath,
+              [cliPath, "scan", ...commonArgs, "--format", "sarif", "--output", sarifFile, "--", ...scanPaths],
+              { stdio: ["ignore", "ignore", "inherit"] },
+            );
+            const sarifExit = sarifRun.status ?? 2;
+            if (scanExit === 0 && sarifExit !== 0) {
+              scanExit = sarifExit;
+            }
+            sarifGenerated = fs.existsSync(sarifFile);
+          }
+
+          const outFile = process.env.GITHUB_OUTPUT;
+          if (outFile) {
+            fs.appendFileSync(outFile, `exit-code=${scanExit}\nsarif-generated=${sarifGenerated}\n`, "utf8");
+          }
+        '
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: ${{ inputs.upload-sarif == 'true' && inputs.sarif-file != '' && steps.scan.outputs.sarif-generated == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+
+    - name: Enforce scan exit code
+      shell: bash
+      env:
+        SCAN_EXIT: ${{ steps.scan.outputs.exit-code }}
+      run: exit "$SCAN_EXIT"

@@ -171,6 +171,12 @@ if (artifact) {
 }
 ```
 
+## Companion Browser Validator & Agent Skill
+
+- **Zero-Backend Browser JSON Schema & ABI Validator:** [sinaestavi.com/lab/tools/schema-validator/](https://sinaestavi.com/lab/tools/schema-validator/)
+- **Machine-Readable Agent Skill Contract:** [sinaestavi.com/lab/skills/model-abi-diff.md](https://sinaestavi.com/lab/skills/model-abi-diff.md)
+- **Open Source Studio & Systems Research Lab:** [sinaestavi.com/lab/](https://sinaestavi.com/lab/)
+
 ## License
 
 MIT License. Copyright (c) 2026 Sina Estavi.

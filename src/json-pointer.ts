@@ -50,7 +50,7 @@ export function resolveLocalRef(root: JsonObject, ref: string): ResolvedRef | nu
     resolvedTokens.push(decoded);
 
     if (isJsonObject(current)) {
-      if (!(decoded in current)) {
+      if (!Object.hasOwn(current, decoded)) {
         return null;
       }
       const next: JsonValue | undefined = current[decoded];
@@ -60,7 +60,7 @@ export function resolveLocalRef(root: JsonObject, ref: string): ResolvedRef | nu
       current = next;
     } else if (Array.isArray(current)) {
       const idx = Number(decoded);
-      if (!Number.isInteger(idx) || idx < 0 || idx >= current.length) {
+      if (!Number.isInteger(idx) || idx < 0 || idx >= current.length || !Object.hasOwn(current, idx)) {
         return null;
       }
       const next: JsonValue | undefined = current[idx];
@@ -98,4 +98,72 @@ export function containsNonAscii(value: string): boolean {
     }
   }
   return false;
+}
+
+const MAX_PREVIEW_DEPTH = 6;
+
+function safePrefix(text: string, length: number): string {
+  if (text.length <= length) return text;
+  const last = text.charCodeAt(length - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? length - 1 : length);
+}
+
+/** Preview JSON data without serializing whole subtrees. The ellipsis counts toward the limit. */
+export function formatJsonPreview(value: unknown, maxLength = 240): string {
+  const limit = Number.isFinite(maxLength) ? Math.floor(maxLength) : 240;
+  if (limit <= 0) return '';
+  let out = '';
+  const active = new Set<object>();
+
+  function append(text: string): boolean {
+    const remaining = limit - out.length;
+    out += safePrefix(text, remaining);
+    return text.length <= remaining;
+  }
+
+  function quoted(text: string): boolean {
+    // Bound both keys and string values before allocating their escaped form.
+    const prefix = safePrefix(text, limit - out.length);
+    return append(JSON.stringify(prefix)) && prefix.length === text.length;
+  }
+
+  function write(val: unknown, depth: number): boolean {
+    if (typeof val === 'string') return quoted(val);
+    if (typeof val === 'boolean' || typeof val === 'number') return append(JSON.stringify(val));
+    if (val === null || typeof val !== 'object') return append('null');
+    if (depth >= MAX_PREVIEW_DEPTH || active.has(val)) return false;
+
+    active.add(val);
+    try {
+      if (Array.isArray(val)) {
+        if (!append('[')) return false;
+        for (let i = 0; i < val.length; i += 1) {
+          if (i > 0 && !append(',')) return false;
+          if (out.length >= limit || !write(val[i], depth + 1)) return false;
+        }
+        return append(']');
+      }
+
+      if (!append('{')) return false;
+      let first = true;
+      // Object.entries would read every value before the first budget check.
+      for (const key in val) {
+        if (!Object.hasOwn(val, key)) continue;
+        if (out.length >= limit) return false;
+        const item = (val as Record<string, unknown>)[key];
+        if (item === undefined || typeof item === 'function' || typeof item === 'symbol') continue;
+        if (!first && !append(',')) return false;
+        first = false;
+        if (!quoted(key) || !append(':') || !write(item, depth + 1)) return false;
+      }
+      return append('}');
+    } finally {
+      active.delete(val);
+    }
+  }
+
+  const complete = value === undefined || typeof value === 'function' || typeof value === 'symbol'
+    ? append('undefined')
+    : write(value, 0);
+  return complete ? out : safePrefix(out, limit - 1) + '…';
 }

@@ -171,11 +171,16 @@ if (artifact) {
 }
 ```
 
-## Companion Browser Validator & Agent Skill
+## Architecture Blueprint & Companion Research
+
+![Cross-Provider Structured Output ABI Compatibility Blueprint](./docs/architecture-blueprint.webp)
 
 - **Zero-Backend Browser JSON Schema & ABI Validator:** [sinaestavi.com/lab/tools/schema-validator/](https://sinaestavi.com/lab/tools/schema-validator/)
-- **Machine-Readable Agent Skill Contract:** [sinaestavi.com/lab/skills/model-abi-diff.md](https://sinaestavi.com/lab/skills/model-abi-diff.md)
-- **Open Source Studio & Systems Research Lab:** [sinaestavi.com/lab/](https://sinaestavi.com/lab/)
+- **Interactive Lab Kit (6:06 Video w/ 5-Lang Captions, 14-Slide PDF, 12-Question Quiz, 18 Flashcards):** [sinaestavi.com/lab/model-abi-diff/](https://sinaestavi.com/lab/model-abi-diff/)
+- **Canonical Systems Paper:** [*Cross-Provider Structured Output ABI Compatibility*](https://sinaestavi.com/lab/research/cross-provider-structured-output-abi/)
+- **32-Minute Architectural Deep Dive Podcast (EN):** [sinaestavi.com/podcast/cross-provider-structured-output-abi/](https://sinaestavi.com/podcast/cross-provider-structured-output-abi/) · **Persian Deep Dive (FA):** [sinaestavi.com/fa/podcast/cross-provider-structured-output-abi/](https://sinaestavi.com/fa/podcast/cross-provider-structured-output-abi/)
+- **Offline Architecture Briefing & Rule Provenance:** [`docs/architecture-study-guide.md`](./docs/architecture-study-guide.md) · [`docs/RULE-EVIDENCE.md`](./docs/RULE-EVIDENCE.md)
+- **Machine-Readable Agent Skill:** [`SKILL.md`](./SKILL.md) (hosted copy: [sinaestavi.com/lab/skills/model-abi-diff.md](https://sinaestavi.com/lab/skills/model-abi-diff.md))
 
 ## License
 

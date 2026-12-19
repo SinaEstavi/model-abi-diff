@@ -57,6 +57,7 @@
     "docs",
     "LICENSE",
     "README.md",
+    "SKILL.md",
     "CHANGELOG.md"
   ],
   "scripts": {

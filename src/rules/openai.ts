@@ -1,4 +1,4 @@
-import { isJsonObject, isStringArray, joinPointer, resolveLocalRef } from '../json-pointer.js';
+import { formatJsonPreview, isJsonObject, isStringArray, joinPointer, resolveLocalRef } from '../json-pointer.js';
 import { isObjectSchemaNode, walkSchemaNodes } from '../complexity.js';
 import type {
   Classification,
@@ -336,7 +336,7 @@ export function evaluateOpenAi(
         typeof root.type === 'string'
           ? root.type
           : Array.isArray(root.type)
-            ? JSON.stringify(root.type)
+            ? formatJsonPreview(root.type)
             : Array.isArray(root.anyOf)
               ? 'anyOf'
               : Array.isArray(root.oneOf)
@@ -353,14 +353,14 @@ export function evaluateOpenAi(
     }
 
     // Physical node walk
-    walkSchemaNodes(root, extracted.pointerPrefix, ({ node, pointer, isRoot }) => {
+    const walkTruncated = walkSchemaNodes(root, extracted.pointerPrefix, ({ node, pointer, isRoot }) => {
       // Rule 001 & 002: Object strictness
       if (isObjectSchemaNode(node)) {
         if (node.additionalProperties !== false) {
           const observed =
-            !('additionalProperties' in node)
+            !Object.hasOwn(node, 'additionalProperties')
               ? 'omitted'
-              : JSON.stringify(node.additionalProperties);
+              : formatJsonPreview(node.additionalProperties);
           diagnostics.push(
             makeDiagnostic(
               `${prefix}-001`,
@@ -421,13 +421,13 @@ export function evaluateOpenAi(
       }
 
       // Rule 004: default keyword
-      if ('default' in node) {
+      if (Object.hasOwn(node, 'default')) {
         diagnostics.push(
           makeDiagnostic(
             `${prefix}-004`,
             artifact.filePath,
             joinPointer(pointer, 'default'),
-            `Found default value: ${JSON.stringify(node.default)}${strictSuffix}`,
+            `Found default value: ${formatJsonPreview(node.default)}${strictSuffix}`,
             strictClass,
           ),
         );
@@ -466,7 +466,7 @@ export function evaluateOpenAi(
 
       // Rule 014: Unsupported strict JSON Schema keywords
       for (const kw of UNSUPPORTED_STRICT_KEYWORDS) {
-        if (kw in node) {
+        if (Object.hasOwn(node, kw)) {
           diagnostics.push(
             makeDiagnostic(
               `${prefix}-014`,
@@ -481,13 +481,13 @@ export function evaluateOpenAi(
 
       // Rule 008: SILENT_STRIP keywords
       for (const kw of SILENT_STRIP_KEYWORDS) {
-        if (kw in node) {
+        if (Object.hasOwn(node, kw)) {
           diagnostics.push(
             makeDiagnostic(
               `${prefix}-008`,
               artifact.filePath,
               joinPointer(pointer, kw),
-              `Keyword "${kw}": ${JSON.stringify(node[kw])}`,
+              `Keyword "${kw}": ${formatJsonPreview(node[kw])}`,
             ),
           );
         }
@@ -495,13 +495,13 @@ export function evaluateOpenAi(
 
       // Rule 009: UNKNOWN nuanced keywords
       for (const kw of NUANCED_CONSTRAINT_KEYWORDS) {
-        if (kw in node) {
+        if (Object.hasOwn(node, kw)) {
           diagnostics.push(
             makeDiagnostic(
               `${prefix}-009`,
               artifact.filePath,
               joinPointer(pointer, kw),
-              `Keyword "${kw}": ${JSON.stringify(node[kw])}`,
+              `Keyword "${kw}": ${formatJsonPreview(node[kw])}`,
             ),
           );
         }
@@ -561,16 +561,18 @@ export function evaluateOpenAi(
           ),
         );
       }
-      if (metrics.truncated) {
-        diagnostics.push(
-          makeDiagnostic(
-            `${prefix}-TRUNCATED`,
-            artifact.filePath,
-            rootPointer,
-            `Static DFS analysis hit safety cap (maxDepth=${metrics.maxDepth}; limits: depth 64, visits 20000)`,
-          ),
-        );
-      }
+    }
+    if (walkTruncated || metrics?.truncated) {
+      diagnostics.push(
+        makeDiagnostic(
+          `${prefix}-TRUNCATED`,
+          artifact.filePath,
+          rootPointer,
+          walkTruncated
+            ? 'Schema traversal reached its depth or node limit.'
+            : 'Logical depth, DFS visits or recursion escape analysis reached a safety limit.',
+        ),
+      );
     }
   }
 

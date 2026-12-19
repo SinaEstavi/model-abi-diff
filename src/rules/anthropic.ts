@@ -1,4 +1,4 @@
-import { isJsonObject, isStringArray, joinPointer } from '../json-pointer.js';
+import { formatJsonPreview, isJsonObject, isStringArray, joinPointer } from '../json-pointer.js';
 import { isObjectSchemaNode, walkSchemaNodes } from '../complexity.js';
 import type {
   Classification,
@@ -242,13 +242,13 @@ export function evaluateAnthropic(
 
     const rootPointer = extracted.pointerPrefix === '' ? '/' : extracted.pointerPrefix;
 
-    walkSchemaNodes(extracted.schema, extracted.pointerPrefix, ({ node, pointer }) => {
+    const walkTruncated = walkSchemaNodes(extracted.schema, extracted.pointerPrefix, ({ node, pointer }) => {
       if (isObjectSchemaNode(node)) {
         if (node.additionalProperties !== false) {
           const observed =
-            !('additionalProperties' in node)
+            !Object.hasOwn(node, 'additionalProperties')
               ? 'omitted'
-              : JSON.stringify(node.additionalProperties);
+              : formatJsonPreview(node.additionalProperties);
           diagnostics.push(
             makeDiagnostic(
               `${prefix}-001`,
@@ -280,7 +280,7 @@ export function evaluateAnthropic(
       }
 
       for (const kw of ANTHROPIC_UNSUPPORTED_KEYWORDS) {
-        if (kw in node) {
+        if (Object.hasOwn(node, kw)) {
           diagnostics.push(
             makeDiagnostic(
               `${prefix}-009`,
@@ -294,13 +294,13 @@ export function evaluateAnthropic(
       }
 
       for (const kw of ANTHROPIC_STRIPPED_KEYWORDS) {
-        if (kw in node) {
+        if (Object.hasOwn(node, kw)) {
           diagnostics.push(
             makeDiagnostic(
               `${prefix}-004`,
               artifact.filePath,
               joinPointer(pointer, kw),
-              `Keyword "${kw}": ${JSON.stringify(node[kw])}`,
+              `Keyword "${kw}": ${formatJsonPreview(node[kw])}`,
             ),
           );
         }
@@ -362,17 +362,18 @@ export function evaluateAnthropic(
           );
         }
       }
-
-      if (metrics.truncated) {
-        diagnostics.push(
-          makeDiagnostic(
-            `${prefix}-TRUNCATED`,
-            artifact.filePath,
-            rootPointer,
-            `Static DFS analysis hit safety cap (maxDepth=${metrics.maxDepth}; limits: depth 64, visits 20000)`,
-          ),
-        );
-      }
+    }
+    if (walkTruncated || metrics?.truncated) {
+      diagnostics.push(
+        makeDiagnostic(
+          `${prefix}-TRUNCATED`,
+          artifact.filePath,
+          rootPointer,
+          walkTruncated
+            ? 'Schema traversal reached its depth or node limit.'
+            : 'Logical depth, DFS visits or recursion escape analysis reached a safety limit.',
+        ),
+      );
     }
   }
 

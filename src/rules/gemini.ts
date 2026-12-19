@@ -1,4 +1,4 @@
-import { joinPointer } from '../json-pointer.js';
+import { formatJsonPreview, joinPointer } from '../json-pointer.js';
 import { walkSchemaNodes } from '../complexity.js';
 import type {
   ComplexityMetrics,
@@ -416,16 +416,16 @@ export function evaluateGemini(
   for (const extracted of artifact.schemas) {
     const rootPointer = extracted.pointerPrefix === '' ? '/' : extracted.pointerPrefix;
 
-    walkSchemaNodes(extracted.schema, extracted.pointerPrefix, ({ node, pointer }) => {
+    const walkTruncated = walkSchemaNodes(extracted.schema, extracted.pointerPrefix, ({ node, pointer }) => {
       // Verified SILENT_STRIP keywords (both modern and legacy)
       for (const kw of GEMINI_SILENT_STRIP_KEYWORDS) {
-        if (kw in node) {
+        if (Object.hasOwn(node, kw)) {
           diagnostics.push(
             makeDiagnostic(
               isModern ? 'GEMINI-INT-002' : 'GEMINI-LEG-003',
               artifact.filePath,
               joinPointer(pointer, kw),
-              `Keyword "${kw}": ${JSON.stringify(node[kw])} (silently stripped without HTTP 400)`,
+              `Keyword "${kw}": ${formatJsonPreview(node[kw])} (silently stripped without HTTP 400)`,
             ),
           );
         }
@@ -448,7 +448,7 @@ export function evaluateGemini(
         }
 
         for (const kw of GEMINI_UNDOCUMENTED_SCHEMA_KEYWORDS) {
-          if (kw in node) {
+          if (Object.hasOwn(node, kw)) {
             diagnostics.push(
               makeDiagnostic(
                 'GEMINI-INT-008',
@@ -481,7 +481,7 @@ export function evaluateGemini(
               'GEMINI-LEG-002',
               artifact.filePath,
               joinPointer(pointer, 'type'),
-              `Array type ${JSON.stringify(node.type)} requires legacy "nullable": true or modern Interactions API`,
+              `Array type ${formatJsonPreview(node.type)} requires legacy "nullable": true or modern Interactions API`,
             ),
           );
         }
@@ -557,17 +557,18 @@ export function evaluateGemini(
           ),
         );
       }
-
-      if (metrics.truncated) {
-        diagnostics.push(
-          makeDiagnostic(
-            isModern ? 'GEMINI-INT-TRUNCATED' : 'GEMINI-LEG-TRUNCATED',
-            artifact.filePath,
-            rootPointer,
-            `Static DFS analysis hit safety cap (maxDepth=${metrics.maxDepth}; limits: depth 64, visits 20000)`,
-          ),
-        );
-      }
+    }
+    if (walkTruncated || metrics?.truncated) {
+      diagnostics.push(
+        makeDiagnostic(
+          isModern ? 'GEMINI-INT-TRUNCATED' : 'GEMINI-LEG-TRUNCATED',
+          artifact.filePath,
+          rootPointer,
+          walkTruncated
+            ? 'Schema traversal reached its depth or node limit.'
+            : 'Logical depth, DFS visits or recursion escape analysis reached a safety limit.',
+        ),
+      );
     }
   }
 

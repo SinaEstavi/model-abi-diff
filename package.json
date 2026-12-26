@@ -1,6 +1,6 @@
 {
   "name": "model-abi-diff",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Offline static compatibility linter for JSON Schemas, MCP tool manifests, and LLM request configs across OpenAI, Anthropic, and Google Gemini APIs.",
   "type": "module",
   "license": "MIT",
@@ -54,11 +54,15 @@
   "files": [
     "dist",
     "fixtures",
-    "docs",
+    "docs/RULE-EVIDENCE.md",
+    "docs/architecture-study-guide.md",
     "LICENSE",
     "README.md",
+    "SECURITY.md",
     "SKILL.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "agents.json",
+    "llms.txt"
   ],
   "scripts": {
     "build": "tsc && node --input-type=module -e \"import { chmodSync } from 'node:fs'; chmodSync('dist/cli.js', 0o755);\"",

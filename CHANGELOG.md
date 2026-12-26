@@ -5,6 +5,29 @@ All notable changes to `model-abi-diff` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-26
+
+### Fixed
+
+- Backported `10/64` corrected OpenAI and Anthropic rule classifications (`lastVerified: 2026-12-24`; remaining `54/64` rules keep `lastVerified: 2026-12-08`):
+  - `OPENAI-RESP-004` / `OPENAI-CHAT-004`: reclassified `"default"` from `REJECT` to `UNKNOWN` (undocumented in OpenAI strict docs; observed accepted on OpenAI's API and reported refused on Azure).
+  - `OPENAI-RESP-008` / `OPENAI-CHAT-008`: reclassified unsupported strict limit keywords (`minProperties`, `maxProperties`, `uniqueItems`, `contains`, `minContains`, `maxContains`) from `SILENT_STRIP` to `REJECT` (HTTP `400`; demoted to `UNKNOWN` on non-strict Chat/MCP tools without `--assume-strict`).
+  - `OPENAI-RESP-009` / `OPENAI-CHAT-009`: moved `minLength` and `maxLength` into nuanced `UNKNOWN` constraints (supported on standard OpenAI models, unsupported on fine-tuned models, snapshot-dependent).
+  - `ANTHROPIC-OUT-004` / `ANTHROPIC-TOOL-004`: narrowed `SILENT_STRIP` to `minLength` and `maxLength` (accepted without enforcement) and split undocumented `minProperties`/`maxProperties` to `UNKNOWN`.
+  - `ANTHROPIC-OUT-009` / `ANTHROPIC-TOOL-009`: moved raw HTTP `400` numeric/array/combinator limits (`minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minItems > 1`, `maxItems`, `uniqueItems`, `contains`, `minContains`, `maxContains`, `oneOf`) into `REJECT` (demoted to `UNKNOWN` on non-strict tools/MCP without `--assume-strict`).
+
+### Changed
+
+- Split `check-rules --max-age-days 60` out of the `push`/`pull_request` CI job into a dedicated `schedule` (weekly) + `workflow_dispatch` `freshness` job in `.github/workflows/ci.yml` so pull requests are never blocked by calendar drift.
+- Slimmed the npm package tarball (`< 75 KB`, `0` binary images) by replacing `"docs"` in `package.json` `"files"` with explicit text docs, excluding `docs/architecture-blueprint.webp` (`188 KB`).
+- Hardened `.github/workflows/release.yml` with SHA-pinned actions, `environment: npm`, `npm >= 11.5.1` OIDC verification, `< 120 KB` & no-image tarball guard, and automatic `gh release create`.
+- Added GitHub Actions Marketplace `branding:` (`layers`, `blue`) to `action.yml`.
+
+### Added
+
+- Community, security, and agent-discovery files: `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `CITATION.cff`, `agents.json`, `llms.txt`, `.github/ISSUE_TEMPLATE/{bug_report.yml,config.yml}`, `.github/dependabot.yml`, and `.github/FUNDING.yml`.
+- Updated `README.md` with live `v0.1.1` demo output and a `64`-rule per-surface coverage table, plus updated `docs/RULE-EVIDENCE.md`.
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

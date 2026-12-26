@@ -2,6 +2,10 @@ name: 'model-abi-diff'
 description: 'Offline static compatibility linter for JSON Schemas, MCP tool manifests, and LLM request configs across OpenAI, Anthropic, and Google Gemini APIs.'
 author: 'Sina Estavi'
 
+branding:
+  icon: 'layers'
+  color: 'blue'
+
 inputs:
   paths:
     description: 'Files or directories to scan (newline-separated or space-separated; quote paths containing spaces).'

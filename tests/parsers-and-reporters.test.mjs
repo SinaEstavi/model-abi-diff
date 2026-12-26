@@ -153,7 +153,13 @@ test('Rule registry provenance invariants: unique IDs, strict 3-way classificati
 });
 
 test('checkRuleFreshness enforces max-age-days and rejects stale, invalid, or future dates', () => {
-  const fresh = checkRuleFreshness(60, '2026-12-08');
+  const corrected = ALL_RULES.filter((r) => r.lastVerified === '2026-12-24');
+  const baseline = ALL_RULES.filter((r) => r.lastVerified === '2026-12-08');
+  assert.equal(ALL_RULES.length, 64);
+  assert.equal(corrected.length, 10);
+  assert.equal(baseline.length, 54);
+
+  const fresh = checkRuleFreshness(60, '2026-12-24');
   assert.equal(fresh.passed, true);
   assert.equal(fresh.staleCount, 0);
 
@@ -161,18 +167,18 @@ test('checkRuleFreshness enforces max-age-days and rejects stale, invalid, or fu
   assert.equal(stale.passed, false);
   assert.equal(stale.staleCount, ALL_RULES.length);
 
-  const malformed = checkRuleFreshness(60, '2026-12-08', [
+  const malformed = checkRuleFreshness(60, '2026-12-24', [
     { ...ALL_RULES[0], lastVerified: 'not-a-date' },
   ]);
   assert.equal(malformed.passed, false);
   assert.equal(malformed.staleCount, 1);
 
-  const future = checkRuleFreshness(60, '2026-12-08', [
+  const future = checkRuleFreshness(60, '2026-12-24', [
     { ...ALL_RULES[0], lastVerified: '2027-01-01' },
   ]);
   assert.equal(future.passed, false);
 
-  assert.throws(() => checkRuleFreshness(-1, '2026-12-08'));
+  assert.throws(() => checkRuleFreshness(-1, '2026-12-24'));
 });
 
 test('SARIF 2.1.0 reporter produces valid schema structure, level mappings, and JSON pointers', () => {

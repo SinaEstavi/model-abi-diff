@@ -28,7 +28,7 @@ export interface JsonObject {
 export type JsonArray = JsonValue[];
 
 export const PACKAGE_NAME = 'model-abi-diff';
-export const PACKAGE_VERSION = '0.1.0';
+export const PACKAGE_VERSION = '0.1.1';
 export const REPOSITORY_URL = 'https://github.com/SinaEstavi/model-abi-diff';
 
 export const HEURISTIC_DISCLAIMER =

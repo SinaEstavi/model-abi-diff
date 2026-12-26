@@ -136,7 +136,7 @@ test('multi-KB schema values produce bounded diagnostic details across providers
   for (const [prefix, key, count] of [
     ['Observed additionalProperties: ', 'additionalProperties', 4],
     ['Found default value: ', 'default', 2],
-    ['Keyword "contains": ', 'contains', 2],
+    ['Keyword "contains": ', 'contains', 4],
   ]) {
     const matches = diagnostics.filter((d) => d.detail?.startsWith(prefix));
     assert.equal(matches.length, count);

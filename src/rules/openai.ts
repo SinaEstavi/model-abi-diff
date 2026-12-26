@@ -12,6 +12,8 @@ import type {
 export type OpenAiSurface = 'openai-responses-strict' | 'openai-chat-strict';
 
 const LAST_VERIFIED = '2026-12-08';
+/** Date the rules on OpenAI strict schema limits and "default" were corrected against upstream docs and issue reports. */
+const CORRECTED = '2026-12-24';
 const STRUCTURED_OUTPUTS_URL = 'https://platform.openai.com/docs/guides/structured-outputs';
 const STRUCTURED_OUTPUTS_LIMITS_URL =
   'https://developers.openai.com/api/docs/guides/structured-outputs#objects-have-limitations-on-nesting-depth-and-size';
@@ -25,15 +27,20 @@ const OPENAI_MAX_TOTAL_STRING_CHARS = 120_000;
 const OPENAI_LARGE_ENUM_VALUE_THRESHOLD = 250;
 const OPENAI_LARGE_ENUM_MAX_STRING_CHARS = 15_000;
 
-const SILENT_STRIP_KEYWORDS = [
-  'minLength',
-  'maxLength',
+/** The API rejects these keywords in strict schemas with HTTP 400. */
+const UNSUPPORTED_LIMIT_KEYWORDS = [
   'minProperties',
   'maxProperties',
   'uniqueItems',
+  'contains',
+  'minContains',
+  'maxContains',
 ] as const;
 
+/** Documented as supported, but not for fine-tuned models. */
 const NUANCED_CONSTRAINT_KEYWORDS = [
+  'minLength',
+  'maxLength',
   'pattern',
   'format',
   'minimum',
@@ -101,11 +108,11 @@ function buildCommonRules(surface: OpenAiSurface): readonly RuleMetadata[] {
       provider: 'openai',
       apiSurface: surface,
       modelFamily: 'gpt-4o / gpt-5 / o-series',
-      classification: 'REJECT',
+      classification: 'UNKNOWN',
       sourceUrl: STRUCTURED_OUTPUTS_URL,
-      lastVerified: LAST_VERIFIED,
-      message: `Static heuristic: The "default" keyword is not supported in ${surfaceLabel}.`,
-      suggestion: 'Remove "default" from the strict schema and apply default values in application code or describe them in "description".',
+      lastVerified: CORRECTED,
+      message: `Static heuristic: The documentation of ${surfaceLabel} does not mention "default". OpenAI's own API has been seen to accept it, and Azure has been reported to refuse it.`,
+      suggestion: 'Strict mode wants every field in the answer, so a default never applies. Remove "default" and fill the value in with application code, or describe it in "description".',
     },
     {
       id: `${prefix}-005`,
@@ -145,11 +152,11 @@ function buildCommonRules(surface: OpenAiSurface): readonly RuleMetadata[] {
       provider: 'openai',
       apiSurface: surface,
       modelFamily: 'gpt-4o / gpt-5 / o-series',
-      classification: 'SILENT_STRIP',
+      classification: 'REJECT',
       sourceUrl: STRUCTURED_OUTPUTS_URL,
-      lastVerified: LAST_VERIFIED,
-      message: `Static heuristic: Keyword is unsupported in ${surfaceLabel} and is frequently stripped by SDK/gateway normalizers without enforcing the constraint.`,
-      suggestion: 'Enforce string length, property count, and array uniqueness checks in client-side validation (e.g. Zod or Pydantic) after parsing.',
+      lastVerified: CORRECTED,
+      message: `Static heuristic: Keyword is not supported for strict schemas in ${surfaceLabel}, and the request fails with HTTP 400.`,
+      suggestion: 'Take the keyword out, describe the limit in "description", and check property counts and array contents in client-side validation (e.g. Zod or Pydantic) after parsing.',
     },
     {
       id: `${prefix}-009`,
@@ -158,8 +165,8 @@ function buildCommonRules(surface: OpenAiSurface): readonly RuleMetadata[] {
       modelFamily: 'gpt-4o / gpt-5 / o-series',
       classification: 'UNKNOWN',
       sourceUrl: STRUCTURED_OUTPUTS_URL,
-      lastVerified: LAST_VERIFIED,
-      message: `Static heuristic: Support and edge-case semantics for this keyword vary across OpenAI strict schema subsets and model snapshots.`,
+      lastVerified: CORRECTED,
+      message: `Static heuristic: ${surfaceLabel} supports this keyword, but not with fine-tuned models, and the details vary across model snapshots.`,
       suggestion: 'Verify this constraint against your pinned model snapshot and keep client-side validation as the source of truth.',
     },
     {
@@ -427,8 +434,7 @@ export function evaluateOpenAi(
             `${prefix}-004`,
             artifact.filePath,
             joinPointer(pointer, 'default'),
-            `Found default value: ${formatJsonPreview(node.default)}${strictSuffix}`,
-            strictClass,
+            `Found default value: ${formatJsonPreview(node.default)}`,
           ),
         );
       }
@@ -479,15 +485,16 @@ export function evaluateOpenAi(
         }
       }
 
-      // Rule 008: SILENT_STRIP keywords
-      for (const kw of SILENT_STRIP_KEYWORDS) {
+      // Rule 008: Unsupported limit keywords (HTTP 400 in strict mode)
+      for (const kw of UNSUPPORTED_LIMIT_KEYWORDS) {
         if (Object.hasOwn(node, kw)) {
           diagnostics.push(
             makeDiagnostic(
               `${prefix}-008`,
               artifact.filePath,
               joinPointer(pointer, kw),
-              `Keyword "${kw}": ${formatJsonPreview(node[kw])}`,
+              `Keyword "${kw}": ${formatJsonPreview(node[kw])}${strictSuffix}`,
+              strictClass,
             ),
           );
         }

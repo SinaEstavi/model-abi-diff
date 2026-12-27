@@ -119,7 +119,7 @@ Strict Mode Rules (OPENAI-RESP-001 / OPENAI-CHAT-001 to 007):
 Object nodes must set "additionalProperties": false.
 Every declared key in properties must be explicitly listed in the required array. Optional fields must be constructed using nullable unions (e.g., type: ["string", "null"]).
 Root schema must resolve to type: "object".
-Disallowed keywords: default, oneOf (must use anyOf), allOf, not, patternProperties, if/then/else, dependentRequired, dependentSchemas, propertyNames.
+Disallowed keywords: oneOf (must use anyOf), allOf, not, patternProperties, if/then/else, dependentRequired, dependentSchemas, propertyNames, and unsupported strict limit keywords (minProperties, maxProperties, uniqueItems, contains, minContains, maxContains — HTTP 400).
 $ref nodes cannot carry sibling keywords (except root $schema, $defs, definitions).
 Official Limits (OPENAI-RESP-006, OPENAI-RESP-011):
 Nesting Depth: Maximum 10 nesting levels of objects/arrays.
@@ -130,21 +130,22 @@ Large Enum String Budget: For any single string enum with > 250 values, at most 
 Reasoning Model Restrictions (OPENAI-CHAT-012, OPENAI-CHAT-013):
 Chat Completions rejects nested reasoning objects (which belong to Responses API; use top-level reasoning_effort).
 Reasoning configurations combined with forced tool_choice or non-default temperature trigger API rejection (REJECT).
-Silent Stripping & Unknowns (OPENAI-RESP-008, 009):
-minLength, maxLength, minProperties, maxProperties, and uniqueItems are silently stripped (SILENT_STRIP).
-pattern, format, minimum, maximum, and multipleOf carry snapshot-dependent semantics (UNKNOWN).
+Unsupported Limits & Unknowns (OPENAI-RESP-004, 008, 009):
+minProperties, maxProperties, uniqueItems, contains, minContains, and maxContains fail with HTTP 400 in strict schemas (REJECT; demoted to UNKNOWN on non-strict Chat/MCP tools).
+default is undocumented in strict mode (observed accepted on OpenAI's API, reported refused on Azure; flagged UNKNOWN).
+minLength, maxLength, pattern, format, minimum, maximum, and multipleOf are documented as supported on standard models (not fine-tuned models) with snapshot-dependent semantics (UNKNOWN).
 2. Anthropic Surfaces (anthropic-messages-output-config, anthropic-tools-strict)
 Verified against Anthropic Messages API, Tool Use, and Extended Thinking guides.
 Key Divergence on Optional Properties (ANTHROPIC-OUT-002):
 Unlike OpenAI, Anthropic natively permits optional properties. Declared properties omitted from the required array pass cleanly without requiring nullable unions. Only schemas that list undeclared keys in required are rejected (REJECT).
 Strict Schema Rules (ANTHROPIC-OUT-001, 009):
 Requires explicit "additionalProperties": false.
-Disallows not, patternProperties, if/then/else, dependentRequired, dependentSchemas, propertyNames.
+Disallows raw requests containing unsupported keywords (minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, minItems > 1, maxItems, uniqueItems, contains, minContains, maxContains, oneOf, not, patternProperties, if/then/else, dependentRequired, dependentSchemas, propertyNames — HTTP 400; SDK helpers often strip numeric/array bounds into "description"). Note: minItems: 0 and minItems: 1 are directly enforced.
 Extended Thinking & Multi-Turn Interactions (ANTHROPIC-OUT-005, 006):
 Enabling extended thinking (thinking) combined with forced tool_choice ("any", "required", or a specific tool) results in a hard REJECT.
 Combining thinking + tools + output_config requires preserving unmodified thinking blocks across multi-turn tool calls (UNKNOWN).
 Silent Stripping & Grammar Limits (ANTHROPIC-OUT-003, 004, 010):
-Silently strips minLength, maxLength, minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, minItems > 1 (note: minItems: 0 and minItems: 1 are directly enforced), maxItems, minProperties, maxProperties, uniqueItems.
+Accepts without enforcing minLength and maxLength (SILENT_STRIP); minProperties and maxProperties are undocumented (UNKNOWN).
 Bounded recursive $ref cycles trigger an UNKNOWN advisory because Anthropic documentation marks recursive schemas as restricted/unsupported in constrained decoding.
 3. Google Gemini Surfaces (gemini-interactions-2026-05, gemini-generate-content-legacy)
 Verified against Gemini API Structured Output guidelines and May 2026 Interactions API breaking changes (Api-Revision: 2026-05-20).
@@ -184,7 +185,7 @@ Strict: Every property must be listed in required.
 	
 Rejected (REJECT).
 	
-minLength, maxLength, minProperties, maxProperties, uniqueItems.
+None (minProperties, maxProperties, uniqueItems, contains/minContains/maxContains are REJECT; minLength, maxLength, default are UNKNOWN).
 
 
 openai-chat-strict
@@ -197,7 +198,7 @@ Strict: Every property must be listed in required.
 	
 Rejected (REJECT).
 	
-minLength, maxLength, minProperties, maxProperties, uniqueItems.
+None (same as openai-responses-strict; strict-only tool rules demote to UNKNOWN unless strict: true or --assume-strict).
 
 
 anthropic-messages-output-config
@@ -210,7 +211,7 @@ Native: Optional properties permitted (omission is valid).
 	
 Flagged as restricted (UNKNOWN).
 	
-minLength, maxLength, minimum, maximum, multipleOf, minItems > 1, maxItems, minProperties, maxProperties, uniqueItems.
+minLength, maxLength (numeric/array limits & oneOf are REJECT on raw requests; minProperties, maxProperties are UNKNOWN).
 
 
 anthropic-tools-strict

@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use model-abi-diff, please cite the software."
+type: software
+title: model-abi-diff
+version: 0.1.1
+authors:
+  - family-names: Estavi
+    given-names: Sina
+    website: "https://sinaestavi.com"
+repository-code: "https://github.com/SinaEstavi/model-abi-diff"
+url: "https://sinaestavi.com/lab/model-abi-diff/"
+license: MIT
+keywords:
+  - json-schema
+  - structured-outputs
+  - mcp
+  - openai
+  - anthropic
+  - gemini
+  - sarif

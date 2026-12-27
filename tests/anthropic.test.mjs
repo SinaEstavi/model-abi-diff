@@ -325,30 +325,88 @@ test('Anthropic strict: rejects excessive compiled grammar complexity (high enum
   assert.equal(complexDiags[0].classification, 'REJECT');
 });
 
-test('Anthropic strict: classifies grammar-unenforced constraints as SILENT_STRIP while allowing minItems: 0|1', () => {
+test('Anthropic strict: classifies minLength/maxLength as SILENT_STRIP, minProperties/maxProperties as UNKNOWN, numeric/array/oneOf limits as REJECT, and allows minItems: 0|1', () => {
   const report = scanAnthropic({
     type: 'object',
     additionalProperties: false,
+    minProperties: 1,
+    maxProperties: 10,
     properties: {
       name: { type: 'string', minLength: 2, maxLength: 50 },
-      score: { type: 'number', minimum: 0, maximum: 100 },
+      score: { type: 'number', minimum: 0, maximum: 100, multipleOf: 5 },
+      choice: { oneOf: [{ type: 'string' }, { type: 'integer' }] },
       okList: { type: 'array', minItems: 1, items: { type: 'string' } },
-      bigList: { type: 'array', minItems: 3, maxItems: 10, uniqueItems: true, items: { type: 'string' } },
+      bigList: {
+        type: 'array',
+        minItems: 3,
+        maxItems: 10,
+        uniqueItems: true,
+        contains: { type: 'string' },
+        items: { type: 'string' },
+      },
     },
-    required: ['name', 'score', 'okList', 'bigList'],
+    required: ['name', 'score', 'choice', 'okList', 'bigList'],
   });
 
-  const stripPointers = report.artifacts[0].diagnostics
+  const diags = report.artifacts[0].diagnostics;
+  const stripPointers = diags
     .filter((d) => d.classification === 'SILENT_STRIP')
     .map((d) => d.jsonPointer);
+  const unknownPointers = diags
+    .filter((d) => d.classification === 'UNKNOWN')
+    .map((d) => d.jsonPointer);
+  const rejectPointers = diags
+    .filter((d) => d.classification === 'REJECT')
+    .map((d) => d.jsonPointer);
 
-  assert.equal(report.summary.counts.REJECT, 0);
-  assert.ok(stripPointers.includes('/properties/name/minLength'));
-  assert.ok(stripPointers.includes('/properties/score/minimum'));
-  assert.ok(stripPointers.includes('/properties/bigList/minItems'));
-  assert.ok(stripPointers.includes('/properties/bigList/maxItems'));
-  assert.ok(stripPointers.includes('/properties/bigList/uniqueItems'));
+  assert.deepEqual(stripPointers.sort(), ['/properties/name/maxLength', '/properties/name/minLength']);
+  assert.deepEqual(unknownPointers.sort(), ['/maxProperties', '/minProperties']);
+  assert.ok(rejectPointers.includes('/properties/score/minimum'));
+  assert.ok(rejectPointers.includes('/properties/score/maximum'));
+  assert.ok(rejectPointers.includes('/properties/score/multipleOf'));
+  assert.ok(rejectPointers.includes('/properties/choice/oneOf'));
+  assert.ok(rejectPointers.includes('/properties/bigList/minItems'));
+  assert.ok(rejectPointers.includes('/properties/bigList/maxItems'));
+  assert.ok(rejectPointers.includes('/properties/bigList/uniqueItems'));
+  assert.ok(rejectPointers.includes('/properties/bigList/contains'));
+  assert.ok(!rejectPointers.includes('/properties/okList/minItems'));
   assert.ok(!stripPointers.includes('/properties/okList/minItems'));
+
+  assert.ok(
+    diags.some((d) => d.ruleId === 'ANTHROPIC-OUT-004' && d.lastVerified === '2026-12-24'),
+  );
+  assert.ok(
+    diags.some((d) => d.ruleId === 'ANTHROPIC-OUT-009' && d.lastVerified === '2026-12-24'),
+  );
+
+  // Non-strict tool demotes ANTHROPIC-TOOL-009 numeric/array REJECTs to UNKNOWN unless --assume-strict
+  const nonStrictLimitTool = {
+    model: 'claude-sonnet-4-5',
+    tools: [
+      {
+        name: 'rank_items',
+        input_schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            limit: { type: 'integer', minimum: 1 },
+            tags: { type: 'array', minItems: 2, items: { type: 'string' } },
+          },
+          required: ['limit', 'tags'],
+        },
+      },
+    ],
+  };
+  const toolDefault = scanAnthropic(nonStrictLimitTool, 'anthropic-tools-strict');
+  assert.equal(toolDefault.summary.counts.REJECT, 0);
+  assert.equal(
+    toolDefault.artifacts[0].diagnostics.filter(
+      (d) => d.ruleId === 'ANTHROPIC-TOOL-009' && d.classification === 'UNKNOWN',
+    ).length,
+    2,
+  );
+  const toolAssumed = scanAnthropic(nonStrictLimitTool, 'anthropic-tools-strict', { assumeStrict: true });
+  assert.equal(toolAssumed.summary.counts.REJECT, 2);
 });
 
 test('Anthropic request: rejects thinking + forced tool_choice, allows thinking + auto or disabled thinking', () => {

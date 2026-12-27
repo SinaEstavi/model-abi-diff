@@ -1,0 +1,24 @@
+name: Bug Report / Rule Drift
+description: Report a crash, false positive/negative, or vendor schema rule change
+labels: ["bug", "triage"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Tool & Runtime Version
+      placeholder: "e.g. v0.1.1 · Node 22.14.0 · macOS 15"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Synthetic Schema & Command (No real secrets or private data!)
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Output (include official vendor doc URL if reporting rule drift)
+    validations:
+      required: true

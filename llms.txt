@@ -1,0 +1,19 @@
+# model-abi-diff
+
+> Offline static compatibility linter for JSON Schemas, MCP tools/list manifests, and LLM request configs across OpenAI, Anthropic, and Google Gemini (64 rules, 6 API surfaces, Node >=22.13, 0 runtime deps).
+
+## When to use
+
+Run before migrating or shipping structured outputs or MCP tool schemas across OpenAI, Anthropic, and Gemini to catch HTTP 400 `REJECT` errors vs silent HTTP 200 `SILENT_STRIP` constraint drops.
+
+## Commands
+
+- Demo: `npx model-abi-diff demo` (pending npm v0.1.1; from source: `node dist/cli.js demo`)
+- Scan: `model-abi-diff scan <path> --to all --format json` (`table|markdown|json|sarif`)
+- Strict CI: `model-abi-diff scan <path> --to gemini --fail-on-silent-strip --assume-strict`
+- Rule freshness: `model-abi-diff check-rules --max-age-days 60`
+
+## Exit codes & docs
+
+- `0` pass, `1` finding/stale rule, `2` usage/JSON error.
+- Docs: `README.md`, `SKILL.md`, `docs/RULE-EVIDENCE.md`, `agents.json`, `SECURITY.md`.

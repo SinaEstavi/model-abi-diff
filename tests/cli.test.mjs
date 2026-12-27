@@ -35,7 +35,7 @@ test('CLI demo: runs offline in < 2s, exits 0, distinguishes REJECT / SILENT_STR
 });
 
 test('CLI check-rules: passes on current date and fails with exit code 1 when rules exceed max-age-days', () => {
-  const pass = runCli(['check-rules', '--max-age-days', '60', '--reference-date', '2026-12-08']);
+  const pass = runCli(['check-rules', '--max-age-days', '60', '--reference-date', '2026-12-24']);
   assert.equal(pass.status, 0, pass.stderr);
   assert.match(pass.stdout, /Status: PASS/);
 
@@ -129,7 +129,7 @@ test('CLI runs cleanly via symlinked bin invocation (simulating npx / node_modul
     const linkPath = path.join(tmpDir, 'model-abi-diff');
     fs.symlinkSync(CLI_PATH, linkPath);
     const out = execFileSync(process.execPath, [linkPath, '--version'], { encoding: 'utf8' });
-    assert.equal(out.trim(), '0.1.0');
+    assert.equal(out.trim(), '0.1.1');
 
     // Run demo from an unrelated working directory and verify relative fixture paths (no local path leak)
     const demoRes = runCli(['demo'], tmpDir);

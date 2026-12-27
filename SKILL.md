@@ -32,9 +32,9 @@ model-abi-diff check-rules --max-age-days 60
 ```
 
 ## Classifications & Exit Codes
-- `REJECT` (exit `1`): hard HTTP 400 / grammar compilation failures (e.g., missing `additionalProperties: false`, unbounded recursion, `thinking` + forced `tool_choice`).
-- `SILENT_STRIP` (exit `1` with `--fail-on-silent-strip`): constraints accepted with HTTP 200 but silently ignored by provider decoding (`minLength`, `maxLength`, `uniqueItems`, `contains`).
-- `UNKNOWN`: model-snapshot-dependent intersections requiring pinned verification (`thinking + tools + output_config`).
+- `REJECT` (exit `1`): hard HTTP 400 / grammar compilation failures (e.g., missing `additionalProperties: false`, `uniqueItems`/`contains` on strict OpenAI, numeric/array bounds or `oneOf` on raw Anthropic, unbounded recursion, `thinking` + forced `tool_choice`).
+- `SILENT_STRIP` (exit `1` with `--fail-on-silent-strip`): constraints accepted with HTTP 200 but silently ignored by provider decoding (`minLength`/`maxLength` on Anthropic & Gemini; `uniqueItems`/`minProperties`/`maxProperties`/`contains` on Gemini).
+- `UNKNOWN`: model-snapshot- or endpoint-dependent intersections requiring pinned verification (`default` & `minLength`/`pattern`/`format` on OpenAI, `minProperties`/`maxProperties` on Anthropic, `thinking + tools + output_config`).
 - Exit `0`: compatible; exit `2`: CLI usage error or invalid JSON.
 
 ## Companion Browser Validator & Source

@@ -1,0 +1,37 @@
+{
+  "description": "Optional capability manifest for model-abi-diff. This file is informational.",
+  "name": "model-abi-diff",
+  "version": "0.1.1",
+  "license": "MIT",
+  "author": "Sina Estavi",
+  "repository": "https://github.com/SinaEstavi/model-abi-diff",
+  "runtime": "node >=22.13.0",
+  "offline": true,
+  "runtimeDependencies": 0,
+  "skill": "./SKILL.md",
+  "cli": {
+    "command": "model-abi-diff",
+    "sourceFallback": "node dist/cli.js",
+    "subcommands": ["scan", "check-rules", "demo"],
+    "formats": ["table", "markdown", "json", "sarif"],
+    "targets": [
+      "openai-responses-strict",
+      "openai-chat-strict",
+      "anthropic-messages-output-config",
+      "anthropic-tools-strict",
+      "gemini-interactions-2026-05",
+      "gemini-generate-content-legacy"
+    ],
+    "exitCodes": {
+      "0": "compatible or fresh rules",
+      "1": "REJECT found (or SILENT_STRIP/UNKNOWN with fail flags; stale rule in check-rules)",
+      "2": "CLI usage, file I/O, or invalid JSON error"
+    }
+  },
+  "libraryExports": [".", "./parse-object", "./rules", "./reporters"],
+  "ruleCount": 64,
+  "limitations": [
+    "static vendor-doc heuristics (not runtime guarantees)",
+    "bounded traversal caps emit *-TRUNCATED UNKNOWN diagnostics"
+  ]
+}

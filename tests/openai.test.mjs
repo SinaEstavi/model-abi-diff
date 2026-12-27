@@ -51,7 +51,7 @@ test('OpenAI strict: rejects missing additionalProperties, dynamic additionalPro
   assert.match(reqRejects[0].detail ?? '', /meta/);
 });
 
-test('OpenAI strict: rejects non-object root, default keyword, oneOf, and $ref with siblings', () => {
+test('OpenAI strict: rejects non-object root, oneOf, and $ref with siblings while flagging default as UNKNOWN', () => {
   const report = scanOpenAi({
     type: 'array',
     items: {
@@ -79,12 +79,13 @@ test('OpenAI strict: rejects non-object root, default keyword, oneOf, and $ref w
     },
   });
 
-  const ids = new Set(report.artifacts[0].diagnostics.map((d) => d.ruleId));
-  assert.ok(ids.has('OPENAI-RESP-003'), 'Expected root object rejection');
-  assert.ok(ids.has('OPENAI-RESP-004'), 'Expected default keyword rejection');
-  assert.ok(ids.has('OPENAI-RESP-005'), 'Expected oneOf rejection');
-  assert.ok(ids.has('OPENAI-RESP-007'), 'Expected $ref sibling rejection');
-  assert.ok(report.artifacts[0].diagnostics.every((d) => d.classification === 'REJECT'));
+  const diags = report.artifacts[0].diagnostics;
+  const byId = new Map(diags.map((d) => [d.ruleId, d]));
+  assert.equal(byId.get('OPENAI-RESP-003')?.classification, 'REJECT', 'Expected root object rejection');
+  assert.equal(byId.get('OPENAI-RESP-004')?.classification, 'UNKNOWN', 'Expected default keyword UNKNOWN advisory');
+  assert.equal(byId.get('OPENAI-RESP-004')?.lastVerified, '2026-12-24');
+  assert.equal(byId.get('OPENAI-RESP-005')?.classification, 'REJECT', 'Expected oneOf rejection');
+  assert.equal(byId.get('OPENAI-RESP-007')?.classification, 'REJECT', 'Expected $ref sibling rejection');
 });
 
 test('OpenAI strict: enforces official nesting depth boundary (> 10 levels triggers REJECT, 10 passes)', () => {
@@ -174,25 +175,93 @@ test('OpenAI strict: enforces official nesting depth boundary (> 10 levels trigg
   );
 });
 
-test('OpenAI strict: cleanly separates SILENT_STRIP vs UNKNOWN constraint diagnostics', () => {
+test('OpenAI strict: separates unsupported limit REJECT keywords from nuanced UNKNOWN constraint diagnostics', () => {
   const report = scanOpenAi({
     type: 'object',
     additionalProperties: false,
+    minProperties: 1,
+    maxProperties: 10,
     properties: {
       code: { type: 'string', minLength: 3, maxLength: 10, pattern: '^[A-Z]+$' },
       amount: { type: 'number', minimum: 0, maximum: 100, multipleOf: 0.5 },
       when: { type: 'string', format: 'date-time' },
-      tags: { type: 'array', items: { type: 'string' }, uniqueItems: true },
+      tags: {
+        type: 'array',
+        items: { type: 'string' },
+        uniqueItems: true,
+        contains: { type: 'string' },
+        minContains: 1,
+        maxContains: 3,
+      },
     },
     required: ['code', 'amount', 'when', 'tags'],
   });
 
   const diags = report.artifacts[0].diagnostics;
-  assert.equal(report.summary.counts.REJECT, 0);
-  assert.equal(report.summary.counts.SILENT_STRIP, 3); // minLength, maxLength, uniqueItems
-  assert.equal(report.summary.counts.UNKNOWN, 5); // pattern, minimum, maximum, multipleOf, format
-  assert.ok(diags.some((d) => d.classification === 'SILENT_STRIP' && d.jsonPointer === '/properties/tags/uniqueItems'));
+  assert.equal(report.summary.counts.REJECT, 6); // minProperties, maxProperties, uniqueItems, contains, minContains, maxContains
+  assert.equal(report.summary.counts.SILENT_STRIP, 0);
+  assert.equal(report.summary.counts.UNKNOWN, 7); // minLength, maxLength, pattern, minimum, maximum, multipleOf, format
+  assert.ok(
+    diags.some(
+      (d) =>
+        d.ruleId === 'OPENAI-RESP-008' &&
+        d.classification === 'REJECT' &&
+        d.jsonPointer === '/properties/tags/uniqueItems' &&
+        d.lastVerified === '2026-12-24',
+    ),
+  );
+  assert.ok(
+    diags.some(
+      (d) =>
+        d.ruleId === 'OPENAI-RESP-008' &&
+        d.classification === 'REJECT' &&
+        d.jsonPointer === '/properties/tags/contains',
+    ),
+  );
+  assert.ok(
+    diags.some(
+      (d) =>
+        d.ruleId === 'OPENAI-RESP-009' &&
+        d.classification === 'UNKNOWN' &&
+        d.jsonPointer === '/properties/code/minLength' &&
+        d.lastVerified === '2026-12-24',
+    ),
+  );
   assert.ok(diags.some((d) => d.classification === 'UNKNOWN' && d.jsonPointer === '/properties/code/pattern'));
+
+  // Non-strict Chat tool demotes OPENAI-CHAT-008 unsupported limit keywords to UNKNOWN unless --assume-strict
+  const nonStrictLimitTool = {
+    model: 'gpt-4o',
+    tools: [
+      {
+        type: 'function',
+        function: {
+          name: 'tag_items',
+          parameters: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              tags: { type: 'array', items: { type: 'string' }, uniqueItems: true },
+            },
+            required: ['tags'],
+          },
+        },
+      },
+    ],
+  };
+  const chatLimitDefault = scanOpenAi(nonStrictLimitTool, 'openai-chat-strict');
+  assert.equal(chatLimitDefault.summary.counts.REJECT, 0);
+  assert.ok(
+    chatLimitDefault.artifacts[0].diagnostics.some(
+      (d) => d.ruleId === 'OPENAI-CHAT-008' && d.classification === 'UNKNOWN',
+    ),
+  );
+  const chatLimitAssumed = scanOpenAi(nonStrictLimitTool, 'openai-chat-strict', { assumeStrict: true });
+  assert.ok(
+    chatLimitAssumed.artifacts[0].diagnostics.some(
+      (d) => d.ruleId === 'OPENAI-CHAT-008' && d.classification === 'REJECT',
+    ),
+  );
 });
 
 test('OpenAI Responses & Chat: clean structured output requests pass with zero diagnostics (no noisy refusal_handling key required)', () => {
@@ -570,7 +639,13 @@ test('OpenAI Chat vs Responses non-strict tool handling: Chat tools & MCP demote
   const chatAssumeStrict = scanOpenAi(nonStrictChatReq, 'openai-chat-strict', {
     assumeStrict: true,
   });
-  assert.ok(chatAssumeStrict.summary.counts.REJECT >= 3, 'Expected --assume-strict to enforce REJECT');
+  assert.equal(chatAssumeStrict.summary.counts.REJECT, 2, 'Expected --assume-strict to enforce REJECT on 001 and 002');
+  assert.ok(
+    chatAssumeStrict.artifacts[0].diagnostics.some(
+      (d) => d.ruleId === 'OPENAI-CHAT-004' && d.classification === 'UNKNOWN',
+    ),
+    'Expected default keyword to remain UNKNOWN even under --assume-strict',
+  );
 
   // Explicit strict: true on Chat tool must REJECT
   const strictChatReq = {
@@ -621,8 +696,8 @@ test('OpenAI Chat vs Responses non-strict tool handling: Chat tools & MCP demote
     ],
   };
   assert.equal(scanOpenAi(mcpManifest, 'openai-chat-strict').summary.counts.REJECT, 0);
-  assert.ok(scanOpenAi(mcpManifest, 'openai-chat-strict', { assumeStrict: true }).summary.counts.REJECT >= 3);
-  assert.ok(scanOpenAi(mcpManifest, 'openai-responses-strict').summary.counts.REJECT >= 3);
+  assert.equal(scanOpenAi(mcpManifest, 'openai-chat-strict', { assumeStrict: true }).summary.counts.REJECT, 2);
+  assert.equal(scanOpenAi(mcpManifest, 'openai-responses-strict').summary.counts.REJECT, 2);
 
   // Non-strict Chat tool with undeclared required key keeps REJECT while optional properties demote to UNKNOWN
   const invalidRequiredChatTool = {

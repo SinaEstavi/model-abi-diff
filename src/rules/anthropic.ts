@@ -12,6 +12,8 @@ import type {
 export type AnthropicSurface = 'anthropic-messages-output-config' | 'anthropic-tools-strict';
 
 const LAST_VERIFIED = '2026-12-08';
+/** Date the rules on Anthropic strict schema limits were corrected against upstream docs. */
+const CORRECTED = '2026-12-24';
 const STRUCTURED_OUTPUTS_URL =
   'https://docs.anthropic.com/en/docs/build-with-claude/structured-outputs';
 const TOOL_USE_URL =
@@ -19,21 +21,25 @@ const TOOL_USE_URL =
 const EXTENDED_THINKING_URL =
   'https://docs.anthropic.com/en/docs/build-with-claude/extended-thinking';
 
-const ANTHROPIC_STRIPPED_KEYWORDS = [
-  'minLength',
-  'maxLength',
+/** The API accepts these and does not enforce them. */
+const ANTHROPIC_STRIPPED_KEYWORDS = ['minLength', 'maxLength'] as const;
+
+/** The documentation does not say what happens to these. */
+const ANTHROPIC_UNDOCUMENTED_KEYWORDS = ['minProperties', 'maxProperties'] as const;
+
+/** A raw request with one of these gets HTTP 400. */
+const ANTHROPIC_UNSUPPORTED_KEYWORDS = [
   'minimum',
   'maximum',
   'exclusiveMinimum',
   'exclusiveMaximum',
   'multipleOf',
   'maxItems',
-  'minProperties',
-  'maxProperties',
   'uniqueItems',
-] as const;
-
-const ANTHROPIC_UNSUPPORTED_KEYWORDS = [
+  'contains',
+  'minContains',
+  'maxContains',
+  'oneOf',
   'not',
   'patternProperties',
   'if',
@@ -94,8 +100,8 @@ function buildCommonRules(surface: AnthropicSurface): readonly RuleMetadata[] {
       modelFamily: 'claude-4+',
       classification: 'SILENT_STRIP',
       sourceUrl: STRUCTURED_OUTPUTS_URL,
-      lastVerified: LAST_VERIFIED,
-      message: `Static heuristic: Constraint is not directly enforced by Anthropic constrained decoding grammar and is commonly stripped or relocated to field descriptions by SDKs.`,
+      lastVerified: CORRECTED,
+      message: `Static heuristic: Constraint is accepted but not enforced by Anthropic constrained decoding, or the documentation does not mention it.`,
       suggestion: 'Keep the constraint documented in "description" for model guidance and enforce it in application-side validation after decoding.',
     },
     {
@@ -138,9 +144,9 @@ function buildCommonRules(surface: AnthropicSurface): readonly RuleMetadata[] {
       modelFamily: 'claude-4+',
       classification: 'REJECT',
       sourceUrl: STRUCTURED_OUTPUTS_URL,
-      lastVerified: LAST_VERIFIED,
-      message: `Static heuristic: JSON Schema keyword (not, patternProperties, if/then/else, dependentRequired/dependentSchemas, or propertyNames) is not supported in ${surfaceLabel}.`,
-      suggestion: 'Express schema variants using explicit object properties and "anyOf" unions, and validate conditional/cross-field rules in application code.',
+      lastVerified: CORRECTED,
+      message: `Static heuristic: Keyword is not supported in ${surfaceLabel}, and a raw request fails with HTTP 400. Most SDK helpers take limits on numbers and lists out first and move them into "description".`,
+      suggestion: 'Write limits into "description" and check them after decoding. Express variants with explicit properties and "anyOf" unions, and validate conditional/cross-field rules in application code.',
     },
     {
       id: `${prefix}-010`,
@@ -306,13 +312,28 @@ export function evaluateAnthropic(
         }
       }
 
+      for (const kw of ANTHROPIC_UNDOCUMENTED_KEYWORDS) {
+        if (Object.hasOwn(node, kw)) {
+          diagnostics.push(
+            makeDiagnostic(
+              `${prefix}-004`,
+              artifact.filePath,
+              joinPointer(pointer, kw),
+              `Keyword "${kw}": ${formatJsonPreview(node[kw])} (not documented)`,
+              'UNKNOWN',
+            ),
+          );
+        }
+      }
+
       if (typeof node.minItems === 'number' && node.minItems > 1) {
         diagnostics.push(
           makeDiagnostic(
-            `${prefix}-004`,
+            `${prefix}-009`,
             artifact.filePath,
             joinPointer(pointer, 'minItems'),
-            `Keyword "minItems": ${node.minItems} (Anthropic grammar only enforces 0 or 1 directly)`,
+            `Keyword "minItems": ${node.minItems} (only 0 and 1 are supported)${strictSuffix}`,
+            strictClass,
           ),
         );
       }

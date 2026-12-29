@@ -7,7 +7,7 @@
   "author": "Sina Estavi",
   "repository": {
     "type": "git",
-    "url": "https://github.com/SinaEstavi/model-abi-diff.git"
+    "url": "git+https://github.com/SinaEstavi/model-abi-diff.git"
   },
   "homepage": "https://github.com/SinaEstavi/model-abi-diff#readme",
   "bugs": {
